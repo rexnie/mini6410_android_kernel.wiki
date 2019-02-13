@@ -10,3 +10,6 @@
 | KBUILD_OUTPUT | 不定义 def |  | 指定编译输出目录，通过"make O=dir/to/store/output/files/"可设置该变量或在命令行直接定义环境变量KBUILD_OUTPUT|  |
 | KBUILD_SRC | 不定义 def |  | 定义KBUILD_SRC后，才会去尝试赋值KBUILD_OUTPUT  |  |
 |  |  |  |  |  |
+|  |  |  |  |  |
+|  |  |  |  |  |
+|  |  |  |  |  |

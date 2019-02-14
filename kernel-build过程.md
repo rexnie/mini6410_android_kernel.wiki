@@ -13,10 +13,32 @@ Example:
 #drivers/mtd/Makefile
 obj-$(CONFIG_MTD)               += mtd.o
 mtd-y                           := mtdcore.o mtdsuper.o 
-当CONFIG_MTD被配置为y时，kbuild会把mtdcore.o mtdsuper.o编译为一个模块，模块名为mtd。然后kbuild会把当前目录的所有obj-y定义的模块按照在他们makefile中的顺序通过调用"$(LD) -r" merge成一个built-in.o。然后上一层目录也根据built-in.o在Makefile中的顺序merge为一个更大的built-in.o。以此类推，top Makefile会built-in.o链接到vmlinux中。
+当CONFIG_MTD被配置为y时，kbuild会把mtdcore.o mtdsuper.o编译为一个模块，模块名为mtd.o。然后kbuild会把当前目录的所有obj-y定义的模块按照在他们makefile中的顺序通过调用"$(LD) -r" merge成一个built-in.o。然后上一层目录也根据built-in.o在Makefile中的顺序merge为一个更大的built-in.o。以此类推，top Makefile会built-in.o链接到vmlinux中。
 
 
 Loadable module goals - obj-m
+$(obj-m)指定了那些文件要编译成可加载模块。
+Example:
+#drivers/isdn/i4l/Makefile
+obj-$(CONFIG_ISDN_PPP_BSDCOMP) += isdn_bsdcomp.o
+当CONFIG_ISDN_PPP_BSDCOMP被配置为m时，kbuild会把isdn_bsdcomp.c编译为一个可加载模块,模块名为isdn_bsdcomp.o
+
+
+7         Example:
+ 208                 #fs/ext2/Makefile
+ 209                 obj-$(CONFIG_EXT2_FS) += ext2.o
+ 210                 ext2-y := balloc.o dir.o file.o ialloc.o inode.o ioctl.o \                                                     
+ 211                           namei.o super.o symlink.o
+ 212                 ext2-$(CONFIG_EXT2_FS_XATTR) += xattr.o xattr_user.o \
+ 213                                                 xattr_trusted.o
+当CONFIG_EXT2_FS被配置为m时，kbuild会编译多个文件（balloc.c,dir.c...），然后通过"$(LD) -r"把它们链接一个可加载模块ext2.o。当CONFIG_EXT2_FS_XATTR没有配置时，xattr*.c不编译，当配置为y时，也会链接到ext2.o
+
+Library file goals - lib-y
+ 246         Example:
+ 247                 #arch/x86/lib/Makefile
+ 248                 lib-y    := delay.o
+kbuild会基于delay.o创建一个库文件lib.a。lib-m的作用和lib-y是一样的。
+
 
 
 kbuild.txt：

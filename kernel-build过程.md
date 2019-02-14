@@ -1,5 +1,16 @@
 
 
+#
+make *config做了哪些事情
+1. include $(srctree)/arch/$(SRCARCH)/Makefile
+以arch/arm/Makefile为例，做了
+* 加了些架构相关的flags,如大小端，MMU
+* 选择用哪个版本的指令集“arch-$(CONFIG_CPU_32v7)”
+* 定义变量，tune-$(CONFIG_CPU_ARM610)，优化处理器
+指定机器目录 machine-$(CONFIG_ARCH_AAEC2000)
+指定平台目录 plat-$(CONFIG_ARCH_MXC) 
+2. 创建目录include/linux include/config
+
 
 | 变量名 | 值 | 在哪设置 | 作用 | 备注 |
 |--|--|--|--|--|
@@ -26,10 +37,10 @@
 | AS/CC/... | = $(CROSS_COMPILE)as/gcc | Makefile | 指定目标AS/CC/LD及flags |  |
 | LINUXINCLUDE |  |  |  |  |
 | KERNELVERSION | 2.6.36 |  |  |  |
-|  |  |  |  |  |
-|  |  |  |  |  |
-|  |  |  |  |  |
-|  |  |  |  |  |
+| build |  | scripts/Kbuild.include | 一般这样使用“$(MAKE) $(build)=dir”，展开后为$(MAKE) -f scripts/Makefile.build obj=dir|  |
+| dot-config | 1 def | Makefile | 是否编译.config目标，如果命令行只包含这些目标(clean mrproper distclean cscope TAGS tags help %docs check% coccicheck include/linux/version.h headers_% kernelversion %src-pkg)，则dot-config置0 |  |
+| config-targets | 0 def | Makefile | 如果命令行包含这些目标(config %config)则config-targets置1 | make *config时会置1 |
+| mixed-targets | 0 def | Makefile | 如果命令行包含这些目标(config %config)，也包含其他的目标则mixed-targets置1 |  |
 |  |  |  |  |  |
 |  |  |  |  |  |
 |  |  |  |  |  |

@@ -1,4 +1,39 @@
 
+Documentation/kbuild目录下包含一些官方说明文档，比较high-level，分类也不错。
+makefiles.txt
+编译kernel的所有Makefile可分为5个部分：
+top Makefile
+.config  在make *config后生成的配置结果，顶层的Makefile
+arch/$(ARCH)/Makefile 
+scripts/Makefile.*
+
+
+Built-in object goals - obj-y
+Example:
+#drivers/mtd/Makefile
+obj-$(CONFIG_MTD)               += mtd.o
+mtd-y                           := mtdcore.o mtdsuper.o 
+当CONFIG_MTD被配置为y时，kbuild会把mtdcore.o mtdsuper.o编译为一个模块，模块名为mtd。然后kbuild会把当前目录的所有obj-y定义的模块按照在他们makefile中的顺序通过调用"$(LD) -r" merge成一个built-in.o。然后上一层目录也根据built-in.o在Makefile中的顺序merge为一个更大的built-in.o。以此类推，top Makefile会built-in.o链接到vmlinux中。
+
+
+Loadable module goals - obj-m
+
+
+kbuild.txt：
+modules.order： 该文件记录了所有.ko模块（包括builtin模块和modular模块）在makefile中出现的顺序
+modules.builtin： 该文件记录了所有builtin进内核的.ko模块
+列出了大量的环境变量的作用
+
+kconfig.txt：
+make help  --列出所有用的目标，包括config target,generic target...,以及常用make选项,如V/O/C
+列出了与‘*config’相关的KCONFIG_XXX环境变量的作用
+在使用"make *config"一些帮助说明
+
+kconfig-language.txt：
+描述kconfig语法的，如何写Kconfig文件时可参看
+
+modules.txt：
+描述了如何编译一个外部模块，包括make 参数的说明，以及头文件如何包含等
 
 #
 make *config做了哪些事情
@@ -11,6 +46,10 @@ make *config做了哪些事情
 指定平台目录 plat-$(CONFIG_ARCH_MXC) 
 2. 创建目录include/linux include/config
 
+
+
+scripts/Makefile.build分析
+包含include/config/auto.conf，该文件定义
 
 | 变量名 | 值 | 在哪设置 | 作用 | 备注 |
 |--|--|--|--|--|
@@ -36,13 +75,13 @@ make *config做了哪些事情
 | KBUILD_BUILTIN |  | Makefile | 1 if build built-in |  |
 | AS/CC/... | = $(CROSS_COMPILE)as/gcc | Makefile | 指定目标AS/CC/LD及flags |  |
 | LINUXINCLUDE |  |  |  |  |
-| KERNELVERSION | 2.6.36 |  |  |  |
+| KERNELVERSION | 2.6.36 | Makefile | 定义了版本字符串 |  |
 | build |  | scripts/Kbuild.include | 一般这样使用“$(MAKE) $(build)=dir”，展开后为$(MAKE) -f scripts/Makefile.build obj=dir|  |
 | dot-config | 1 def | Makefile | 是否编译.config目标，如果命令行只包含这些目标(clean mrproper distclean cscope TAGS tags help %docs check% coccicheck include/linux/version.h headers_% kernelversion %src-pkg)，则dot-config置0 |  |
 | config-targets | 0 def | Makefile | 如果命令行包含这些目标(config %config)则config-targets置1 | make *config时会置1 |
 | mixed-targets | 0 def | Makefile | 如果命令行包含这些目标(config %config)，也包含其他的目标则mixed-targets置1 |  |
-|  |  |  |  |  |
-|  |  |  |  |  |
+| KBUILD_DEFCONFIG | versatile_defconfig | arch/arm/Makefile | 当“make defconfig”时用 |  |
+| KBUILD_KCONFIG |  |  |  |  |
 |  |  |  |  |  |
 |  |  |  |  |  |
 |  |  |  |  |  |

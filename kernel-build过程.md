@@ -68,6 +68,49 @@ make *config做了哪些事情
 指定平台目录 plat-$(CONFIG_ARCH_MXC) 
 2. 创建目录include/linux include/config
 
+ 486 init-y          := init/
+ 487 drivers-y       := drivers/ sound/ firmware/
+ 488 net-y           := net/
+ 489 libs-y          := lib/
+ 490 core-y          := usr/
+
+ 663 core-y          += kernel/ mm/ fs/ ipc/ security/ crypto/ crypto/                                                               
+ 664 
+ 665 vmlinux-dirs    := $(patsubst %/,%,$(filter %/, $(init-y) $(init-m) \
+ 666                      $(core-y) $(core-m) $(drivers-y) $(drivers-m) \
+ 667                      $(net-y) $(net-m) $(libs-y) $(libs-m)))
+ 668 
+vmlinux-dirs 保存的是目录名，替换后的值为 init,
+usr,kernel,mm,fs,ipc,security,crypto,crypto,   from core-y,
+drivers,sound,firmware,
+net lib
+注意，init-m,core-m,driver-m,net-m,libs-m变量在当前的makefile都未定义。
+
+ 674 init-y          := $(patsubst %/, %/built-in.o, $(init-y))
+ 675 core-y          := $(patsubst %/, %/built-in.o, $(core-y))
+ 676 drivers-y       := $(patsubst %/, %/built-in.o, $(drivers-y))
+ 677 net-y           := $(patsubst %/, %/built-in.o, $(net-y))
+把目录都转为对应目录中的built-in.o。如drivers-y最后为drivers/built-in.o sound/built-in.o firmware/built-in.o
+
+ 678 libs-y1         := $(patsubst %/, %/lib.a, $(libs-y))
+ 679 libs-y2         := $(patsubst %/, %/built-in.o, $(libs-y))
+ 680 libs-y          := $(libs-y1) $(libs-y2)
+
+
+
+ 709 vmlinux-init := $(head-y) $(init-y)
+ 710 vmlinux-main := $(core-y) $(libs-y) $(drivers-y) $(net-y)
+ 711 vmlinux-all  := $(vmlinux-init) $(vmlinux-main)
+ 712 vmlinux-lds  := arch/$(SRCARCH)/kernel/vmlinux.lds    
+
+vmlinux: $(vmlinux-lds) $(vmlinux-init) $(vmlinux-main) vmlinux.o $(kallsyms.o) FORCE
+综上，
+vmlinux-init= arch/arm/kernel/head.o arch/arm/kernel/init_task.o init/built-in.o
+vmlinux-main=usr/built-in.o,kernel/built-in.o,mm/built-in.o,fs/built-in.o,ipc/built-in.o,security/built-in.o,crypto/built-in.o,crypto/built-in.o,lib/lib.a,lib/built-in.o/built-in.o,drivers/built-in.o,sound/built-in.o,firmware/built-in.o,net/built-in.o
+vmlinux=
+
+
+mconf通过.config配置文件生成autoconf.h
 
 
 scripts/Makefile.build分析
@@ -83,8 +126,10 @@ scripts/Makefile.build分析
 | KBUILD_EXTMOD| 不定义 def | Makefile | 设置外部模块所在目录，通过“make M=dir”指定 | 也可通过老式命令指定“make ... SUBDIRS=$PWD” |
 | KBUILD_OUTPUT | 不定义 def | Makefile | 指定编译输出目录，通过"make O=dir/to/store/output/files/"可设置该变量或在命令行直接定义环境变量KBUILD_OUTPUT|  |
 | KBUILD_SRC | 不定义 def | Makefile | 定义KBUILD_SRC后，才会去尝试赋值KBUILD_OUTPUT  |  |
-| srctree/src | := $(CURDIR) | Makefile | 源码所在目录 |  |
-| objtree/obj | := $(CURDIR) | Makefile | 编译输出目录 |  |
+| srctree/src |  | Makefile | 源码树所在根目录 |  |
+| objtree/obj |  | Makefile | 编译输出所在根目录 |  |
+| src |  | 各级Makefile | 当前Makefile所在目录，这是个相对目录 |  |
+| obj |  | 各级Makefile | 指向编译输出的目标所在目录，这是个相对目录 |  |
 | SUBARCH/KBUILD_BUILDHOST | uname -m | Makefile | 编译主机的环境 |  |
 | ARCH | ?= $(SUBARCH) def | Makefile | 目标架构，通过make ARCH=ia64指定 |  |
 | SRCARCH | := $(ARCH) def | Makefile | 用于指定目标架构目录，如 arch/$(SRCARCH) |  |
@@ -104,8 +149,8 @@ scripts/Makefile.build分析
 | mixed-targets | 0 def | Makefile | 如果命令行包含这些目标(config %config)，也包含其他的目标则mixed-targets置1 |  |
 | KBUILD_DEFCONFIG | versatile_defconfig | arch/arm/Makefile | 当“make defconfig”时用 |  |
 | KBUILD_KCONFIG |  |  |  |  |
-|  |  |  |  |  |
-|  |  |  |  |  |
+| KBUILD_IMAGE | zImage | arch/arm/Makefile | 编译kernel时的一个默认目标 |  |
+| vmlinux-alldirs |  | Makefile | 构成vmlinux的所有目录的列表，包含配置为-y,-m,-n的所有目录，格式如vmlinux-dirs |  |
 |  |  |  |  |  |
 |  |  |  |  |  |
 |  |  |  |  |  |

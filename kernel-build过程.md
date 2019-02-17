@@ -106,7 +106,7 @@ net lib
 vmlinux: $(vmlinux-lds) $(vmlinux-init) $(vmlinux-main) vmlinux.o $(kallsyms.o) FORCE
 综上，
 vmlinux-init= arch/arm/kernel/head.o arch/arm/kernel/init_task.o init/built-in.o
-vmlinux-main=usr/built-in.o,kernel/built-in.o,mm/built-in.o,fs/built-in.o,ipc/built-in.o,security/built-in.o,crypto/built-in.o,crypto/built-in.o,lib/lib.a,lib/built-in.o/built-in.o,drivers/built-in.o,sound/built-in.o,firmware/built-in.o,net/built-in.o
+vmlinux-main=usr/built-in.o,kernel/built-in.o,mm/built-in.o,fs/built-in.o,ipc/built-in.o,security/built-in.o,crypto/built-in.o,crypto/built-in.o,lib/lib.a,lib/built-in.o,drivers/built-in.o,sound/built-in.o,firmware/built-in.o,net/built-in.o
 vmlinux=
 
 

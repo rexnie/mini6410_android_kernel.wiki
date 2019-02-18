@@ -1,6 +1,7 @@
 这是ARM-Linux运行的第一个文件，这些代码是一个比较独立的代码包裹器。其作用就是解压Linux内核，并将PC指针跳到内核（vmlinux）的第一条指令。
 Bootloader中传入到Linux中的参数总共有三个，Linux中用到的是第二个和第三个。第二个参数是architecture id，第三个是taglist的地址。Architecture id的arm芯片在Linux中一定要唯一。Taglist是bootloader向Linux传入的参数列表（详细的解释请参考《booting arm linux.pdf》）。
-//程序的入口点
+
+程序的入口点
 ```
    .section ".start", #alloc, #execinstr
    /*
@@ -9,8 +10,8 @@ Bootloader中传入到Linux中的参数总共有三个，Linux中用到的是第
    .align
 start:
    .type start,#function
-   .rept 8//重复8次下面的指令，也就是空出中断向量表的位置
-   mov r0, r0//就是nop指令
+   .rept 8   //重复8次下面的指令，也就是空出中断向量表的位置
+   mov r0, r0   //就是nop指令
    .endr
 
    b 1f
@@ -28,7 +29,7 @@ start:
    */
    mrs r2, cpsr   @ get current mode
    tst r2, #3    @ not user?    //Update CPSR flags on R2 AND 0x3 
-   bne not_angel   //不为则是 特权模式（privileged mode）
+   bne not_angel   //不为0则是特权模式（privileged mode）
    mov r0, #0x17   @ angel_SWIreason_EnterSVC   //为0， 是user mode
    swi 0x123456   @ angel_SWI_ARM
 not_angel:
@@ -41,7 +42,8 @@ not_angel:
 ```
 一定要保证当前运行在privileged mode下，否则会跳到swi里面去（为什么？我不清楚，而且我没有处理过这个swi）。然后再关闭irq和fiq
 
-读入地址表。
+读入LC0地址表。
+
 ```
    .text
    adr r0, LC0
@@ -49,18 +51,9 @@ not_angel:
    ldr     sp, [r0, #28]
    ldr     r4, =zreladdr
 ```
-LC0:		.word	LC0			@ r1
-		.word	__bss_start		@ r2
-		.word	_end			@ r3
-		.word	_start			@ r5
-		.word	_image_size		@ r6
-		.word	_got_start		@ r11
-		.word	_got_end		@ ip
-		.word	user_stack_end		@ sp
-LC1:		.word	reloc_end - reloc_start
-		.size	LC0, . - LC0
 
-读入地址表后，
+读入地址表后，各个寄存器内容如下。
+
 | 寄存器 | 变量 |说明|
 |--|--|--|
 | r1 | LC0 |  |
@@ -73,7 +66,29 @@ LC1:		.word	reloc_end - reloc_start
 | ip | _got_end |  |
 | sp | user_stack + 4096 |  |
 
-根据链接文件的描述,可知各个变量的含义
+根据链接文件的描述,可知各个变量的含义.
+
+这里重点看下zreladdr这个变量。
+
+在./arch/arm/mach-s3c64xx/Makefile.boot 文件中定义了如下语句
+
+`zreladdr-y	:= 0x50008000`
+
+在arch/arm/boot/Makefile有如下定义
+
+```
+# Note: the following conditions must always be true:
+#   ZRELADDR == virt_to_phys(PAGE_OFFSET + TEXT_OFFSET)
+#   PARAMS_PHYS must be within 4MB of ZRELADDR
+#   INITRD_PHYS must be in RAM
+ZRELADDR    := $(zreladdr-y)
+PARAMS_PHYS := $(params_phys-y)
+INITRD_PHYS := $(initrd_phys-y)
+```
+
+而在arch/arm/boot/compressed/Makefile有定义了全局的符号zreladdr，绝对地址是0x50008000
+
+`LDFLAGS_vmlinux := --defsym zreladdr=$(ZRELADDR)`
 
 ```
  45 
@@ -97,6 +112,7 @@ LC1:		.word	reloc_end - reloc_start
 
 因为我们的代码可以在任何地址执行，也就是位置无关代码（PIC），所以我们需要加上一个偏移量。下面有每一个列表项的具体意义。
 GOT表的初值是链接器指定的，当时程序并不知道代码在哪个地址执行。如果当前运行的地址已经和表上的地址不一样，还要修正GOT表。
+
 ```
  182                 subs    r0, r0, r1              @ calculate the delta offset
  183 
@@ -116,7 +132,7 @@ GOT表的初值是链接器指定的，当时程序并不知道代码在哪个�
  197                 add     r11, r11, r0
  198                 add     ip, ip, r0
 
-201                 /*
+ 201                 /*
  202                  * If we're running fully PIC === CONFIG_ZBOOT_ROM = n,
  203                  * we need to fix up pointers into the BSS region.
  204                  *   r2 - BSS start
@@ -130,24 +146,22 @@ GOT表的初值是链接器指定的，当时程序并不知道代码在哪个�
 
 ```
 
-修改GOT（全局偏移表）表。根据当前的运行地址，修正该表。
-
-
-
+修改GOT（全局偏移表）表。根据当前的运行地址，修正该表，这里只修正了.got表，没有修正.got.plt表。
 
 ```
  212                 /*
  213                  * Relocate all entries in the GOT table.
  214                  */
- 215 1:              ldr     r1, [r11, #0]           @ relocate entries in the GOT   //把got表的第0项的内容放到r1
- 216                 add     r1, r1, r0              @ table.  This fixes up the     // 加偏移量
- 217                 str     r1, [r11], #4           @ C references.        // 放回got表的第0项地址，r6+4，指向got表的下一个项
+ 215 1:              ldr     r1, [r11, #0]        @ relocate entries in the GOT //把got表的第0项的内容放到r1
+ 216                 add     r1, r1, r0           @ table.  This fixes up the   // 加偏移量
+ 217                 str     r1, [r11], #4        @ C references. // 放回got表的第0项地址，r6+4，指向got表的下一个项
  218                 cmp     r11, ip
  219                 blo     1b
 
 ```
 
 清BSS段，所有的arm程序都需要做这些的。
+
 ```
 not_relocated: mov r0, #0
 1:   str r0, [r2], #4   @ clear bss
@@ -157,34 +171,55 @@ not_relocated: mov r0, #0
    cmp r2, r3
    blo 1b
 ```
+
 正如下面的注释所说，C环境我们已经设置好了。下面我们要打开cache和mmu。为什么要这样做呢？这只是一个解压程序呀？为了速度。那为什么要开mmu呢，而且只是做一个平板式的映射？还是为了速度。如果不开mmu的话，就只能打开icache。因为不开mmu的话就无法实现内存管理，而io区是决不能开dcache的。
 
+```
    /*
    * The C runtime environment should now be setup
    * sufficiently. Turn the cache on, set up some
    * pointers, and start decompressing.
    */
    bl cache_on
+```
+
 是不是要跟读进去呢？对于只是对流程感兴趣的人只是知道打开cache就行了。不过跟进去是很有乐趣的，这就是为什么虽然Linux如此庞大，但仍有人会孜孜不倦的研究它的每一行代码的原因吧。反过来说，对于Linux内核的整体把握更加重要，要不然就成盲人摸象了。还有，想做ARM高手的人可以读Linux下的每一个汇编文件，因为Linux内核用ARM的东西还是比较全的。
 
+```
    mov r1, sp    @ malloc space above stack
    add r2, sp, #0x10000 @ 64k max
+```
 
 对下面这些地址的理解其实还是很麻烦，但有篇文档写得很清楚《About TEXTADDR, ZTEXTADDR, PAGE_OFFSET etc...》。下面程序的意义就是保证解压地址和当前程序的地址不重叠。上面分配了64KB的空间来做解压时的数据缓存。
+
+```
 /*
-* Check to see if we will overwrite ourselves.
-*   r4 = final kernel address//内核执行的最终实地址
-*   r5 = start of this image//该程序的首地址
-*   r2 = end of malloc space (and therefore this image)
-* We basically want:
-*   r4 >= r2 -> OK
-*   r4 + image length <= r5 -> OK
-*/
-   cmp r4, r2
-   bhs wont_overwrite
-   add r0, r4, #4096*1024 @ 4MB largest kernel size
-   cmp r0, r5
-   bls wont_overwrite
+ * Check to see if we will overwrite ourselves.
+ *   r4 = final kernel address
+ *   r5 = start of this image
+ *   r6 = size of decompressed image
+ *   r2 = end of malloc space (and therefore this image)
+ * We basically want:
+ *   r4 >= r2 -> OK
+ *   r4 + image length <= r5 -> OK
+ */
+		cmp	r4, r2
+		bhs	wont_overwrite
+		add	r0, r4, r6
+		cmp	r0, r5
+		bls	wont_overwrite
+
+		mov	r5, r2			@ decompress after malloc space
+		mov	r0, r5
+		mov	r3, r7
+		bl	decompress_kernel
+
+		add	r0, r0, #127 + 128	@ alignment + stack
+		bic	r0, r0, #127		@ align the kernel length
+```
+
+
+
 
 如果空间不够了，只好解压到缓冲区地址后面。调用decompress_kernel进行解压缩，这段代码是用c实现的，和架构无关。
 
@@ -251,28 +286,34 @@ LC1:   .word reloc_end - reloc_start
 上面这个就是刚才我们说过的地址表，里面有几个符号的地址定义。LC0是在这里定义的。Zreladdr是在当前目录下的Makfile里定义的。其他的符号是在lds里定义的。
 
 下面我们来分析一下有关cache和mmu的代码。通过这些代码我们可以看到Linux的高手们是如何通过汇编来实现各个ARM处理器的识别，以达到通用的目的。
+
+```
 /*
-* Turn on the cache. We need to setup some page tables so that we
-* can have both the I and D caches on.
-*
-* We place the page tables 16k down from the kernel execution address,
-* and we hope that nothing else is using it. If we're using it, we
-* will go pop!
-*
-* On entry,
-* r4 = kernel execution address
-* r6 = processor ID
-* r7 = architecture number
-* r8 = atags pointer
-* r9 = run-time address of "start" (???)
-* On exit,
-* r1, r2, r3, r9, r10, r12 corrupted
-* This routine must preserve:
-* r4, r5, r6, r7, r8
-*/
-   .align 5
-cache_on: mov r3, #8    @ cache_on function
-   b call_cache_fn
+ * Turn on the cache.  We need to setup some page tables so that we
+ * can have both the I and D caches on.
+ *
+ * We place the page tables 16k down from the kernel execution address,
+ * and we hope that nothing else is using it.  If we're using it, we
+ * will go pop!
+ *
+ * On entry,
+ *  r4 = kernel execution address
+ *  r7 = architecture number
+ *  r8 = atags pointer
+ * On exit,
+ *  r0, r1, r2, r3, r9, r10, r12 corrupted
+ * This routine must preserve:
+ *  r4, r5, r6, r7, r8
+ */
+		.align	5
+cache_on:	mov	r3, #8			@ cache_on function
+		b	call_cache_fn
+```
+
+这段注释说明
+
+
+
 
 这里涉及到了很多MMU、cache、writebuffer、TLB的操作和协处理器的编程。具体编程的东西，我就不想多说了，可以对这ARM的手册逐行的理解。至于为什么要这样做，熟悉了他们的工作原理后也就不难理解了（《ARM嵌入式系统开发》这本书就有个比较好的说明）。因为这里包含了太多的代码搬运、解压等费时的操作，所以打开cache是有必要的。由于要用到数据cache所以需要对mmu进行配置。为了简单这里制作了一级映射，而且是物理地址和虚拟地址相同的1:1映射。
 

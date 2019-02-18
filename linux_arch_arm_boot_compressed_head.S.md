@@ -1,7 +1,7 @@
-这是ARM-Linux运行的第一个文件，这些代码是一个比较独立的代码包裹器。其作用就是解压Linux内核，并将PC指针跳到内核（vmlinux）的第一条指令。
-Bootloader中传入到Linux中的参数总共有三个，Linux中用到的是第二个和第三个。第二个参数是architecture id，第三个是taglist的地址。Architecture id的arm芯片在Linux中一定要唯一。Taglist是bootloader向Linux传入的参数列表（详细的解释请参考《booting arm linux.pdf》）。
+这是ARM-Linux运行的第一个文件，这些代码是一个比较独立的代码包裹器。其作用就是解压Linux内核，并将PC指针跳到内核（vmlinux）的第一条指令。Bootloader中传入到Linux中的参数总共有三个，Linux中用到的是第二个和第三个。第二个参数是architecture id，第三个是taglist的地址。Architecture id的arm芯片在Linux中一定要唯一。Taglist是bootloader向Linux传入的参数列表（详细的解释请参考《booting arm linux.pdf》）。
 
 程序的入口点
+
 ```
    .section ".start", #alloc, #execinstr
    /*
@@ -10,7 +10,7 @@ Bootloader中传入到Linux中的参数总共有三个，Linux中用到的是第
    .align
 start:
    .type start,#function
-   .rept 8   //重复8次下面的指令，也就是空出中断向量表的位置
+   .rept 8      //重复8次下面的指令，也就是空出中断向量表的位置
    mov r0, r0   //就是nop指令
    .endr
 
@@ -29,8 +29,8 @@ start:
    */
    mrs r2, cpsr   @ get current mode
    tst r2, #3    @ not user?    //Update CPSR flags on R2 AND 0x3 
-   bne not_angel   //不为0则是特权模式（privileged mode）
-   mov r0, #0x17   @ angel_SWIreason_EnterSVC   //为0， 是user mode
+   bne not_angel   //flag不为0则是特权模式（privileged mode）
+   mov r0, #0x17   @ angel_SWIreason_EnterSVC   //flag为0，是user mode
    swi 0x123456   @ angel_SWI_ARM
 not_angel:
    mrs r2, cpsr   @ turn off interrupts to
@@ -40,7 +40,8 @@ not_angel:
    teqp pc, #0x0c000003   @ turn off interrupts
 #endif
 ```
-一定要保证当前运行在privileged mode下，否则会跳到swi里面去（为什么？我不清楚，而且我没有处理过这个swi）。然后再关闭irq和fiq
+
+一定要保证cpu当前运行在privileged mode下，否则会跳到swi里面去（为什么？我不清楚，而且我没有处理过这个swi）。然后再关闭irq和fiq
 
 读入LC0地址表。
 
@@ -54,7 +55,8 @@ not_angel:
 
 读入地址表后，各个寄存器内容如下。
 
-| 寄存器 | 变量 |说明|
+
+| 寄存器 | 变量 | 说明 |
 |--|--|--|
 | r1 | LC0 |  |
 | r2 | __bss_start |  |
@@ -66,29 +68,8 @@ not_angel:
 | ip | _got_end |  |
 | sp | user_stack + 4096 |  |
 
+
 根据链接文件的描述,可知各个变量的含义.
-
-这里重点看下zreladdr这个变量。
-
-在./arch/arm/mach-s3c64xx/Makefile.boot 文件中定义了如下语句
-
-`zreladdr-y	:= 0x50008000`
-
-在arch/arm/boot/Makefile有如下定义
-
-```
-# Note: the following conditions must always be true:
-#   ZRELADDR == virt_to_phys(PAGE_OFFSET + TEXT_OFFSET)
-#   PARAMS_PHYS must be within 4MB of ZRELADDR
-#   INITRD_PHYS must be in RAM
-ZRELADDR    := $(zreladdr-y)
-PARAMS_PHYS := $(params_phys-y)
-INITRD_PHYS := $(initrd_phys-y)
-```
-
-而在arch/arm/boot/compressed/Makefile有定义了全局的符号zreladdr，绝对地址是0x50008000
-
-`LDFLAGS_vmlinux := --defsym zreladdr=$(ZRELADDR)`
 
 ```
  45 
@@ -109,6 +90,24 @@ INITRD_PHYS := $(initrd_phys-y)
  60   .stack (NOLOAD)       : { *(.stack) }
  61 
 ```
+
+这里重点看下zreladdr这个变量。
+
+在./arch/arm/mach-s3c64xx/Makefile.boot 文件中定义了如下语句
+
+`zreladdr-y	:= 0x50008000`
+
+在arch/arm/boot/Makefile有如下定义
+
+```
+# Note: the following conditions must always be true:
+# ZRELADDR == virt_to_phys(PAGE_OFFSET + TEXT_OFFSET)
+ZRELADDR    := $(zreladdr-y)
+```
+
+而在arch/arm/boot/compressed/Makefile有定义了全局的符号zreladdr，绝对地址是0x50008000，r4就指向这个全局符号.
+
+`LDFLAGS_vmlinux := --defsym zreladdr=$(ZRELADDR)`
 
 因为我们的代码可以在任何地址执行，也就是位置无关代码（PIC），所以我们需要加上一个偏移量。下面有每一个列表项的具体意义。
 GOT表的初值是链接器指定的，当时程序并不知道代码在哪个地址执行。如果当前运行的地址已经和表上的地址不一样，还要修正GOT表。
@@ -219,8 +218,6 @@ not_relocated: mov r0, #0
 ```
 
 
-
-
 如果空间不够了，只好解压到缓冲区地址后面。调用decompress_kernel进行解压缩，这段代码是用c实现的，和架构无关。
 
    mov r5, r2    @ decompress after malloc space
@@ -283,7 +280,7 @@ LC0:   .word LC0    @ r1
 LC1:   .word reloc_end - reloc_start
    .size LC0, . - LC0
 
-上面这个就是刚才我们说过的地址表，里面有几个符号的地址定义。LC0是在这里定义的。Zreladdr是在当前目录下的Makfile里定义的。其他的符号是在lds里定义的。
+上面这个就是刚才我们说过的地址表，里面有几个符号的地址定义。LC0是在这里定义的。zreladdr在前面说过了。其他的符号是在lds里定义的。
 
 下面我们来分析一下有关cache和mmu的代码。通过这些代码我们可以看到Linux的高手们是如何通过汇编来实现各个ARM处理器的识别，以达到通用的目的。
 
@@ -310,8 +307,9 @@ cache_on:	mov	r3, #8			@ cache_on function
 		b	call_cache_fn
 ```
 
-这段注释说明
+这段注释说明image 在Ram中的安排。
 
+ ![image在Ram中的安排](images/ch5v4_zreladdr.png)
 
 
 

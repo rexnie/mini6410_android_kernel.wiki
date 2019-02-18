@@ -1,10 +1,11 @@
 这是ARM-Linux运行的第一个文件，这些代码是一个比较独立的代码包裹器。其作用就是解压Linux内核，并将PC指针跳到内核（vmlinux）的第一条指令。
 Bootloader中传入到Linux中的参数总共有三个，Linux中用到的是第二个和第三个。第二个参数是architecture id，第三个是taglist的地址。Architecture id的arm芯片在Linux中一定要唯一。Taglist是bootloader向Linux传入的参数列表（详细的解释请参考《booting arm linux.pdf》）。
 //程序的入口点
+```
    .section ".start", #alloc, #execinstr
-/*
-* sort out different calling conventions
-*/
+   /*
+    * sort out different calling conventions
+    */
    .align
 start:
    .type start,#function
@@ -26,75 +27,128 @@ start:
    * We only do this if we were in user mode on entry.
    */
    mrs r2, cpsr   @ get current mode
-   tst r2, #3    @ not user?
-   bne not_angel
-   mov r0, #0x17   @ angel_SWIreason_EnterSVC
+   tst r2, #3    @ not user?    //Update CPSR flags on R2 AND 0x3 
+   bne not_angel   //不为则是 特权模式（privileged mode）
+   mov r0, #0x17   @ angel_SWIreason_EnterSVC   //为0， 是user mode
    swi 0x123456   @ angel_SWI_ARM
 not_angel:
    mrs r2, cpsr   @ turn off interrupts to
-   orr r2, r2, #0xc0   @ prevent angel from running
+   orr r2, r2, #0xc0   @ prevent angel from running  关FIQ,IRQ中断
    msr cpsr_c, r2
 #else
    teqp pc, #0x0c000003   @ turn off interrupts
 #endif
+```
+一定要保证当前运行在privileged mode下，否则会跳到swi里面去（为什么？我不清楚，而且我没有处理过这个swi）。然后再关闭irq和fiq
 
-一定要保证当前运行在SVC模式下，否则会跳到swi里面去（为什么？我不清楚，而且我没有处理过这个swi）。然后再关闭irq和fiq。
-
-   /*
-   * Note that some cache flushing and other stuff may
-   * be needed here - is there an Angel SWI call for this?
-   */
-
-   /*
-   * some architecture specific code can be inserted
-   * by the linker here, but it should preserve r7, r8, and r9.
-   */
-
-读入地址表。因为我们的代码可以在任何地址执行，也就是位置无关代码（PIC），所以我们需要加上一个偏移量。下面有每一个列表项的具体意义。
-GOT表的初值是连接器指定的，当时程序并不知道代码在哪个地址执行。如果当前运行的地址已经和表上的地址不一样，还要修正GOT表。
+读入地址表。
+```
    .text
    adr r0, LC0
-   ldmia r0, {r1, r2, r3, r4, r5, r6, ip, sp}
-   subs r0, r0, r1   @ calculate the delta offset
+   ldmia   r0, {r1, r2, r3, r5, r6, r11, ip}
+   ldr     sp, [r0, #28]
+   ldr     r4, =zreladdr
+```
+LC0:		.word	LC0			@ r1
+		.word	__bss_start		@ r2
+		.word	_end			@ r3
+		.word	_start			@ r5
+		.word	_image_size		@ r6
+		.word	_got_start		@ r11
+		.word	_got_end		@ ip
+		.word	user_stack_end		@ sp
+LC1:		.word	reloc_end - reloc_start
+		.size	LC0, . - LC0
 
-       @ if delta is zero, we are
-   beq not_relocated   @ running at the address we
-       @ were linked at.
+读入地址表后，
+| 寄存器 | 变量 |说明|
+|--|--|--|
+| r1 | LC0 |  |
+| r2 | __bss_start |  |
+| r3 | _end |  |
+| r4 | zreladdr |  |
+| r5 | _start |  |
+| r6 | _image_size |  |
+| r11 | _got_start |  |
+| ip | _got_end |  |
+| sp | user_stack + 4096 |  |
 
-   /*
-   * We're running at a different address. We need to fix
-   * up various pointers:
-   *   r5 - zImage base address
-   *   r6 - GOT start
-   *   ip - GOT end
-   */
-   add r5, r5, r0
-   add r6, r6, r0
-   add ip, ip, r0
+根据链接文件的描述,可知各个变量的含义
 
-   /*
-   * If we're running fully PIC === CONFIG_ZBOOT_ROM = n,
-   * we need to fix up pointers into the BSS region.
-   *   r2 - BSS start
-   *   r3 - BSS end
-   *   sp - stack pointer
-   */
-   add r2, r2, r0
-   add r3, r3, r0
-   add sp, sp, r0
+```
+ 45 
+ 46   /* Assume size of decompressed image is 4x the compressed image */
+ 47   _image_size = (_etext - _text) * 4;
+ 48 
+ 49   _got_start = .;
+ 50   .got                  : { *(.got) }
+ 51   _got_end = .;
+ 52   .got.plt              : { *(.got.plt) }
+ 53   _edata = .;
+ 54 
+ 55   . = BSS_START;
+ 56   __bss_start = .;
+ 57   .bss                  : { *(.bss) }
+ 58   _end = .;                                                                                                                     
+ 59 
+ 60   .stack (NOLOAD)       : { *(.stack) }
+ 61 
+```
+
+因为我们的代码可以在任何地址执行，也就是位置无关代码（PIC），所以我们需要加上一个偏移量。下面有每一个列表项的具体意义。
+GOT表的初值是链接器指定的，当时程序并不知道代码在哪个地址执行。如果当前运行的地址已经和表上的地址不一样，还要修正GOT表。
+```
+ 182                 subs    r0, r0, r1              @ calculate the delta offset
+ 183 
+ 184                                                 @ if delta is zero, we are
+ 185                 beq     not_relocated           @ running at the address we
+ 186                                                 @ were linked at.
+ 187 
+ 188                 /*
+ 189                  * We're running at a different address.  We need to fix
+ 190                  * up various pointers:
+ 191                  *   r5 - zImage base address (_start)
+ 192                  *   r6 - size of decompressed image
+ 193                  *   r11 - GOT start
+ 194                  *   ip - GOT end
+ 195                  */
+ 196                 add     r5, r5, r0
+ 197                 add     r11, r11, r0
+ 198                 add     ip, ip, r0
+
+201                 /*
+ 202                  * If we're running fully PIC === CONFIG_ZBOOT_ROM = n,
+ 203                  * we need to fix up pointers into the BSS region.
+ 204                  *   r2 - BSS start
+ 205                  *   r3 - BSS end
+ 206                  *   sp - stack pointer
+ 207                  */
+ 208                 add     r2, r2, r0
+ 209                 add     r3, r3, r0
+ 210                 add     sp, sp, r0
+ 211 
+
+```
 
 修改GOT（全局偏移表）表。根据当前的运行地址，修正该表。
-   /*
-   * Relocate all entries in the GOT table.
-   */
-1:   ldr r1, [r6, #0]   @ relocate entries in the GOT
-   add r1, r1, r0   @ table. This fixes up the
-   str r1, [r6], #4   @ C references.
-   cmp r6, ip
-   blo 1b
+
+
+
+
+```
+ 212                 /*
+ 213                  * Relocate all entries in the GOT table.
+ 214                  */
+ 215 1:              ldr     r1, [r11, #0]           @ relocate entries in the GOT   //把got表的第0项的内容放到r1
+ 216                 add     r1, r1, r0              @ table.  This fixes up the     // 加偏移量
+ 217                 str     r1, [r11], #4           @ C references.        // 放回got表的第0项地址，r6+4，指向got表的下一个项
+ 218                 cmp     r11, ip
+ 219                 blo     1b
+
+```
 
 清BSS段，所有的arm程序都需要做这些的。
-
+```
 not_relocated: mov r0, #0
 1:   str r0, [r2], #4   @ clear bss
    str r0, [r2], #4
@@ -102,7 +156,7 @@ not_relocated: mov r0, #0
    str r0, [r2], #4
    cmp r2, r3
    blo 1b
-
+```
 正如下面的注释所说，C环境我们已经设置好了。下面我们要打开cache和mmu。为什么要这样做呢？这只是一个解压程序呀？为了速度。那为什么要开mmu呢，而且只是做一个平板式的映射？还是为了速度。如果不开mmu的话，就只能打开icache。因为不开mmu的话就无法实现内存管理，而io区是决不能开dcache的。
 
    /*
